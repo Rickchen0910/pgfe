@@ -1,0 +1,37 @@
+Package: pgfe
+Type: Package
+Title: Grouped Fixed Effects Estimator for Panel Data
+Version: 0.1.0
+Authors@R: person("Binzhi", "Chen",
+    email = "bc25911@essex.ac.uk",
+    role  = c("aut", "cre"))
+Description: Implements the Grouped Fixed Effects (GFE) estimator for panel
+    data models with unobserved group heterogeneity, as proposed by Bonhomme
+    and Manresa (2015) <doi:10.3982/ECTA11319>. Supports homogeneous and
+    heterogeneous slope coefficients and a within (individual fixed effects)
+    transformation. Parallel simulation is handled via 'furrr'; users control
+    the parallel backend with 'future::plan()' before calling estimate_gfe().
+License: MIT + file LICENSE
+URL: https://github.com/yourname/pgfe
+BugReports: https://github.com/yourname/pgfe/issues
+Imports:
+    MASS,
+    dplyr (>= 1.1.0),
+    purrr (>= 1.0.0),
+    furrr (>= 0.3.0),
+    future,
+    readr,
+    stats
+Suggests:
+    testthat (>= 3.0.0),
+    knitr,
+    rmarkdown,
+    ggplot2,
+    plm,
+    progressr,
+    tibble
+VignetteBuilder: knitr
+Encoding: UTF-8
+LazyData: true
+RoxygenNote: 7.3.3
+Config/testthat/edition: 3
