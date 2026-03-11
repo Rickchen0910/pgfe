@@ -1,0 +1,14 @@
+# R package build artifacts
+*.Rproj.user
+*.Rhistory
+*.RData
+*.Ruserdata
+.Rproj.user/
+inst/doc/
+/doc/
+/Meta/
+pgfe.Rcheck/
+pgfe_*.tar.gz
+*.o
+*.so
+*.dll

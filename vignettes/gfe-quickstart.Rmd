@@ -1,0 +1,192 @@
+---
+title: "Getting Started with pgfe"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with pgfe}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+## Overview
+
+**pgfe** implements the Grouped Fixed Effects (GFE) estimator for panel data
+models with unobserved group heterogeneity (Bonhomme and Manresa, 2015,
+*Econometrica*). The estimator assigns cross-sectional units to a fixed number
+of groups and jointly estimates group-time fixed effects and slope coefficients
+via an EM-style alternating optimisation algorithm.
+
+## Setup
+
+The main function `estimate_gfe()` uses `furrr` for parallel simulation. Set
+a parallel backend with `future::plan()` before calling it. On a local machine
+with multiple cores, `multisession` is recommended:
+
+```{r plan, eval=FALSE}
+library(pgfe)
+future::plan(future::multisession, workers = 4)
+```
+
+Reset to sequential when finished:
+
+```{r reset, eval=FALSE}
+future::plan(future::sequential)
+```
+
+> **HPC/cluster users:** set `future::plan(future::multisession)` in your job
+> script before loading pgfe. The number of workers should not exceed the number
+> of cores requested from the scheduler.
+
+## Basic usage
+
+The package ships with a small synthetic panel dataset `gfe_sim`
+(N = 50 units, T = 5 periods, K = 2 covariates, G = 2 true groups).
+
+```{r basic, eval=FALSE}
+library(pgfe)
+
+data(gfe_sim)
+Y <- gfe_sim$y
+X <- as.matrix(gfe_sim[, c("x1", "x2")])
+
+future::plan(future::multisession, workers = 2)
+
+result <- estimate_gfe(
+  Y = Y, X = X,
+  N = 50, T = 5, K = 2, G = 2,
+  Nsim = 100, seed = 42
+)
+
+future::plan(future::sequential)
+
+print(result)
+```
+
+```{r print-demo, eval=FALSE}
+# Example output:
+# Grouped Fixed Effects Estimator
+#   Groups: 2  |  N: 50  |  T: 5  |  Nsim: 100
+#   Spec: homogeneous beta
+#   Objective (best): 9.xxxxxx  [sim xx]
+#
+# Group 1  (25 units)
+#   Variable        Estimate         SE          t
+#   x1              0.4987       0.0xxx       x.xx
+#   x2             -0.2994       0.0xxx      -x.xx
+```
+
+### Extracting results
+
+```{r coef, eval=FALSE}
+# Slope coefficients
+coef(result)
+
+# Group assignments (N-vector, 1-indexed)
+g_hat <- apply(result$gi, 1, which.max)
+table(g_hat)
+
+# Group-time fixed effects (T x G matrix)
+result$delta
+
+# Objective function values across all simulations
+summary(result$obj_all)
+```
+
+## Heterogeneous slope coefficients
+
+When groups may have different slope coefficients, set `heterogeneous = TRUE`.
+The returned `beta` is a K x G matrix (row = covariate, column = group).
+
+```{r hetero, eval=FALSE}
+result_h <- estimate_gfe(
+  Y = Y, X = X,
+  N = 50, T = 5, K = 2, G = 2,
+  Nsim = 100, seed = 42,
+  heterogeneous = TRUE
+)
+
+print(result_h)
+
+# Group-specific slopes: K x G matrix
+coef(result_h)
+```
+
+## Individual fixed effects (within transformation)
+
+Set `within = TRUE` to remove individual fixed effects before running GFE.
+This subtracts each unit's time-mean from Y and X (the within transformation),
+so the group-time effects capture only group-time variation above the unit mean.
+
+```{r within, eval=FALSE}
+result_w <- estimate_gfe(
+  Y = Y, X = X,
+  N = 50, T = 5, K = 2, G = 2,
+  Nsim = 100, seed = 42,
+  within = TRUE
+)
+
+print(result_w)
+```
+
+Both flags can be combined: `heterogeneous = TRUE, within = TRUE`.
+
+## Progress reporting
+
+For long runs, wrap the call in `progressr::with_progress()` and pass a
+progressor object to `.progressor`:
+
+```{r progress, eval=FALSE}
+progressr::with_progress({
+  p      <- progressr::progressor(steps = 100)
+  result <- estimate_gfe(
+    Y = Y, X = X,
+    N = 50, T = 5, K = 2, G = 2,
+    Nsim = 100, seed = 42,
+    .progressor = p
+  )
+})
+```
+
+In non-interactive sessions (Rscript, HPC), enable progress output with:
+
+```{r progress-hpc, eval=FALSE}
+options(progressr.enable = TRUE)
+progressr::handlers(progressr::handler_progress(clear = FALSE))
+```
+
+## Disk-based chunk output (very large Nsim)
+
+For very large simulations (e.g. Nsim = 1 000 000), use `chunk_dir` to write
+each worker's results to CSV files rather than keeping everything in RAM:
+
+```{r chunks, eval=FALSE}
+result_big <- estimate_gfe(
+  Y = Y, X = X,
+  N = 50, T = 5, K = 2, G = 2,
+  Nsim = 10000, seed = 42,
+  chunk_dir = "output/chunks"
+)
+# Worker CSVs: output/chunks/chunk_0001.csv, chunk_0002.csv, ...
+```
+
+## Replication of Bonhomme and Manresa (2015)
+
+The original application uses the Gini–GDP dataset from the paper's replication
+archive (`final1_6.dta`). Because this file is proprietary, it is not included
+in the package. To replicate the paper's results:
+
+1. Obtain `final1_6.dta` from the *Econometrica* replication archive.
+2. Load it with `haven::read_dta()`.
+3. Set `N = 70, T = 17, K = 5, G = 2, Nsim = 100`.
+4. Call `estimate_gfe()` with the appropriate Y and X columns.
+
+See the companion repository for the full replication script (`main_analysis.R`).
+
+## References
+
+Bonhomme, S. and Manresa, E. (2015). Grouped Patterns of Heterogeneity in
+Panel Data. *Econometrica*, 83(3), 1147–1184.
+<https://doi.org/10.3982/ECTA11319>
