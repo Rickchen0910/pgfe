@@ -4,11 +4,11 @@
 # panel, distributed via the Econometrica replication archive for Bonhomme &
 # Manresa (2015).
 #
-# Preprocessing follows GFE_code.do and GFE_estimates.m from the original
-# replication package:
-#   - Keep the balanced subsample (samplebalancefe == 1)
-#   - Create 5-year lags within each country
-#   - Drop the initial period (1970) after lagging
+# Preprocessing follows GFE_replication_code.do (Replic=1) from the original
+# replication package.  Critical ordering (matches Stata do-file exactly):
+#   1. Create 5-year lags from the FULL raw data (1965 observations still present)
+#   2. Then filter to the balanced subsample (samplebalancefe == 1, year >= 1970)
+# This ensures 1970 has a valid lag (= 1965 value) → T=7 (1970–2000), NT=630.
 #
 # Run once from the package root:
 #   source("data-raw/make_bm2015.R")
@@ -23,15 +23,19 @@ cat("Raw data: ", nrow(raw), "rows,", ncol(raw), "columns\n")
 cat("Variables:", paste(names(raw), collapse = ", "), "\n")
 
 bm2015 <- raw |>
-  dplyr::filter(samplebalancefe == 1, year >= 1970) |>
-  dplyr::arrange(code_numeric, year) |>
+  dplyr::arrange(code_numeric, year) |>             # sort ALL data (1965 present)
   dplyr::group_by(code_numeric) |>
   dplyr::mutate(
-    lag_dem  = dplyr::lag(fhpolrigaug),
+    lag_dem  = dplyr::lag(fhpolrigaug),             # 1970 lag = 1965 value (valid)
     lag_linc = dplyr::lag(lrgdpch)
   ) |>
   dplyr::ungroup() |>
-  dplyr::filter(!is.na(lag_dem), !is.na(lag_linc)) |>
+  dplyr::filter(                                    # now apply all filters
+    samplebalancefe == 1,
+    year >= 1970,
+    !is.na(lag_dem),
+    !is.na(lag_linc)
+  ) |>
   dplyr::transmute(
     id       = as.integer(code_numeric),
     year     = as.integer(year),

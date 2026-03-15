@@ -176,15 +176,15 @@ result_big <- estimate_gfe(
 
 The package bundles the `bm2015` dataset: the balanced democracy–income panel
 from Acemoglu, Johnson, Robinson & Yared (2008, *AER*) used in the paper's
-Section 5 application. It contains N = 90 countries over T = 6 five-year
-periods (1975–2000) with K = 2 covariates.
+Section 5 application. It contains N = 90 countries over T = 7 five-year
+periods (1970–2000) with K = 2 covariates.
 
 ```{r bm2015-setup, eval=FALSE}
 data(bm2015)
 
 # Dimensions
 N  <- length(unique(bm2015$id))     # 90 countries
-Tv <- length(unique(bm2015$year))   # 6 periods: 1975, 1980, ..., 2000
+Tv <- length(unique(bm2015$year))   # 7 periods: 1970, 1975, ..., 2000
 
 Y <- bm2015$dem                              # democracy index [0, 1]
 X <- as.matrix(bm2015[, c("lag_dem", "lag_linc")])  # lagged dem, lagged log income

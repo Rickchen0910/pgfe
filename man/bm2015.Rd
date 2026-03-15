@@ -5,11 +5,11 @@
 \alias{bm2015}
 \title{Bonhomme & Manresa (2015) replication dataset}
 \format{
-A data frame with 540 rows (90 countries × 6 periods) and
+A data frame with 630 rows (90 countries × 7 periods) and
   6 variables:
 \describe{
   \item{id}{Country identifier (integer)}
-  \item{year}{Five-year period (integer: 1975, 1980, 1985, 1990, 1995, 2000)}
+  \item{year}{Five-year period (integer: 1970, 1975, 1980, 1985, 1990, 1995, 2000)}
   \item{country}{ISO-style country code (character)}
   \item{dem}{Freedom House Political Rights Index, rescaled to \eqn{[0,1]}
     where 1 = most democratic (numeric)}
@@ -30,8 +30,8 @@ Acemoglu, D., Johnson, S., Robinson, J.A. and Yared, P. (2008).
 bm2015
 }
 \description{
-Balanced panel of democracy and income for 90 countries over 6 five-year
-periods (1975--2000), as used in the empirical application of Bonhomme and
+Balanced panel of democracy and income for 90 countries over 7 five-year
+periods (1970--2000), as used in the empirical application of Bonhomme and
 Manresa (2015, \emph{Econometrica}). The outcome is the Freedom House
 Political Rights Index and the covariates are its own 5-year lag and
 lagged log real GDP per capita.
