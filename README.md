@@ -28,7 +28,7 @@ The algorithm alternates between an **update step** (OLS given group
 assignments) and an **assignment step** (assign each unit to the group that
 minimises its residual sum of squares) until convergence. This is repeated
 `Nsim` times from independent random starts; the solution with the lowest
-objective function value is selected.
+objective (RSS) is selected.
 
 ---
 
@@ -38,7 +38,7 @@ objective function value is selected.
 
 ```r
 # install.packages("remotes")
-remotes::install_github("yourname/pgfe")
+remotes::install_github("yourname/pgfe")   # replace with your GitHub username
 ```
 
 ### From source (local)
@@ -50,7 +50,7 @@ install.packages("pgfe", repos = NULL, type = "source")
 
 ### Dependencies
 
-The following packages are installed automatically:
+**Imported automatically:**
 
 | Package | Role |
 |---------|------|
@@ -58,9 +58,18 @@ The following packages are installed automatically:
 | `furrr` | Parallel simulation (one future per worker) |
 | `future` | Parallel backend control |
 | `dplyr` | Data manipulation |
-| `purrr` | Functional iteration |
 | `readr` | CSV I/O for chunk output |
 | `stats` | `lm.fit()` for the EM update step |
+
+**Suggested (optional):**
+
+| Package | Role |
+|---------|------|
+| `ggplot2` | `plot.gfe_result()` and `plot.gfe_bic()` |
+| `progressr` | Real-time progress bars |
+| `knitr` / `rmarkdown` | Vignettes |
+| `testthat` | Test suite |
+| `plm` | Panel data utilities used in vignette examples |
 
 ---
 
@@ -69,33 +78,28 @@ The following packages are installed automatically:
 ```r
 library(pgfe)
 
-# Load the built-in synthetic dataset
-# N=50 units, T=5 periods, K=2 covariates, G=2 true groups
+# Built-in synthetic dataset: N=50, T=5, K=2, G=2 true groups
 data(gfe_sim)
 
-# Prepare inputs
 Y <- gfe_sim$y
 X <- as.matrix(gfe_sim[, c("x1", "x2")])
 
-# (Optional) Enable parallel simulation — strongly recommended for large Nsim
+# (Optional) Enable parallel simulation — recommended for large Nsim
 future::plan(future::multisession, workers = 4)
 
-# Run the GFE estimator
 result <- estimate_gfe(
   Y    = Y,
   X    = X,
-  N    = 50,   # number of cross-sectional units
-  T    = 5,    # number of time periods
-  K    = 2,    # number of covariates
+  N    = 50,   # cross-sectional units
+  T    = 5,    # time periods
+  K    = 2,    # covariates
   G    = 2,    # number of groups
-  Nsim = 100,  # number of random starts
+  Nsim = 100,  # random starts
   seed = 42
 )
 
-# Reset to sequential when done
-future::plan(future::sequential)
+future::plan(future::sequential)   # always reset when done
 
-# Print results
 print(result)
 ```
 
@@ -105,13 +109,12 @@ print(result)
 Grouped Fixed Effects Estimator
   Groups: 2  |  N: 50  |  T: 5  |  Nsim: 100
   Spec: homogeneous beta
-  Objective (best): 9.312847  [sim 17]
+  Objective (best): 9.495598  [sim 1]
 
 Group 1  (25 units)
-  Variable        Estimate         SE          t
-  x1                0.4987       0.0312      15.98
-  x2               -0.3012       0.0287     -10.49
-
+                   Estimate         SE          t
+  x1                 0.5042     0.0120    42.1249
+  x2                -0.2965     0.0118   -25.1692
 ```
 
 ---
@@ -132,22 +135,20 @@ Unit N, period T
 
 | Argument | Type | Description |
 |----------|------|-------------|
-| `Y` | `NT x 1` numeric vector | Outcome variable |
-| `X` | `NT x K` numeric matrix | Covariates (no intercept column) |
+| `Y` | `NT × 1` numeric vector | Outcome variable |
+| `X` | `NT × K` numeric matrix | Covariates (no intercept column) |
 | `N` | integer | Number of cross-sectional units |
 | `T` | integer | Number of time periods |
 | `K` | integer | Number of slope covariates |
 | `G` | integer | Number of groups to estimate |
 | `Nsim` | integer | Number of random-start simulations |
 
-**Tip:** Make sure your data is sorted by unit, then by time before creating
-`Y` and `X`. A typical preparation from a long-format tibble:
+**Tip:** Sort your data by unit, then by time before constructing `Y` and `X`:
 
 ```r
 library(dplyr)
 
-df_sorted <- df |>
-  arrange(id, time)
+df_sorted <- df |> arrange(id, time)
 
 Y <- df_sorted$outcome
 X <- as.matrix(df_sorted[, c("x1", "x2", "x3")])
@@ -163,8 +164,8 @@ X <- as.matrix(df_sorted[, c("x1", "x2", "x3")])
 |-----------------|----------|-------|
 | `FALSE` (default) | `FALSE` (default) | Shared beta, no individual FE |
 | `TRUE` | `FALSE` | Group-specific beta, no individual FE |
-| `FALSE` | `TRUE` | Shared beta + individual FE (within) |
-| `TRUE` | `TRUE` | Group-specific beta + individual FE |
+| `FALSE` | `TRUE` | Shared beta + within (unit FE removed) |
+| `TRUE` | `TRUE` | Group-specific beta + within |
 
 ### Homogeneous slopes (default)
 
@@ -173,15 +174,15 @@ All groups share the same K slope coefficients. `result$beta` is a K-vector.
 ```r
 result <- estimate_gfe(Y, X, N=50, T=5, K=2, G=2, Nsim=100, seed=42)
 
-coef(result)          # K-vector: shared beta
-result$delta          # T x G matrix: group-time FEs
-result$gi             # N x G binary: group memberships
-apply(result$gi, 1, which.max)   # N-vector: group label per unit (1 or 2)
+coef(result)                       # K-vector: shared beta
+result$delta                       # T × G: group-time fixed effects
+result$gi                          # N × G binary: group memberships
+apply(result$gi, 1, which.max)     # N-vector: group label per unit (1…G)
 ```
 
 ### Heterogeneous slopes
 
-Each group gets its own K slope coefficients. `result$beta` is a K x G matrix.
+Each group gets its own K slope coefficients. `result$beta` is a K × G matrix.
 
 ```r
 result_h <- estimate_gfe(
@@ -189,17 +190,16 @@ result_h <- estimate_gfe(
   heterogeneous = TRUE
 )
 
-coef(result_h)        # K x G matrix: beta[k, g] = covariate k, group g
-result_h$se           # K x G matrix: clustered standard errors
-result_h$t_stat       # K x G matrix: t-statistics
+coef(result_h)      # K × G matrix: beta[k, g]
+result_h$se         # K × G: clustered standard errors
+result_h$t_stat     # K × G: t-statistics
 ```
 
 ### Within transformation (individual fixed effects)
 
-Setting `within = TRUE` subtracts each unit's time-mean from Y and X before
-running GFE. This removes individual fixed effects, so the group-time effects
-`delta_{g,t}` capture only group-level time variation above the unit mean.
-Equivalent to the Frisch-Waugh-Lovell within transformation.
+`within = TRUE` subtracts each unit's time-mean from Y and X before running
+GFE. This removes individual fixed effects, leaving only group-level time
+variation in `delta_{g,t}`.
 
 ```r
 result_w <- estimate_gfe(
@@ -212,10 +212,9 @@ result_w <- estimate_gfe(
 
 ## Parallelism
 
-The function uses `furrr::future_map()` internally, dispatching exactly
+`estimate_gfe()` uses `furrr::future_map()` internally, dispatching exactly
 **one future per worker**. Each worker runs `Nsim / n_workers` simulations
-sequentially. This keeps scheduling overhead at O(n_workers) regardless of
-how large Nsim is.
+sequentially. Scheduling overhead is O(workers), not O(Nsim).
 
 ### Local machine
 
@@ -229,13 +228,10 @@ future::plan(future::sequential)   # always reset when done
 
 ### HPC / compute cluster (SGE/SLURM)
 
-Set `future::plan()` in your job script before loading the package:
-
 ```bash
 #!/bin/bash
 #$ -pe smp 8
 #$ -l h_vmem=4G
-
 Rscript run_gfe.R
 ```
 
@@ -245,7 +241,7 @@ future::plan(future::multisession, workers = 8)
 library(pgfe)
 
 result <- estimate_gfe(Y, X, N=70, T=17, K=5, G=2, Nsim=10000, seed=42)
-saveRDS(result, "result_G2_Nsim10000.rds")
+saveRDS(result, "result_G2.rds")
 
 future::plan(future::sequential)
 ```
@@ -254,86 +250,191 @@ future::plan(future::sequential)
 
 ## Progress Reporting
 
-For long runs, use `progressr` to get real-time progress per worker:
+For long runs, use `progressr` for real-time per-worker feedback.
 
 ```r
-# Enable progress in non-interactive sessions (Rscript / HPC)
 options(progressr.enable = TRUE)
 progressr::handlers(progressr::handler_progress(clear = FALSE))
 
 progressr::with_progress({
-  p <- progressr::progressor(steps = 200)
+  p <- progressr::progressor(steps = 1000)
   result <- estimate_gfe(
-    Y, X, N=70, T=17, K=5, G=2, Nsim=200, seed=42,
+    Y, X, N=70, T=17, K=5, G=2, Nsim=1000, seed=42,
     .progressor = p
   )
 })
 ```
 
-Each worker reports progress lines like:
+Progress lines show the worker index, simulation count, and current best
+objective:
+
 ```
-W01 001/025  obj=0.8412
-W02 001/025  obj=0.9031
-W01 002/025  obj=0.7994
-...
+W01  000050/500  obj=0.8412
+W02  000050/500  obj=0.9031
+W01  000100/500  obj=0.7994
 ```
 
----
+### Controlling report frequency
 
-## Disk-Based Chunk Output (Very Large Nsim)
-
-For very large `Nsim` (e.g. 1 000 000), set `chunk_dir` to write each
-worker's results to CSV rather than keeping all betas in RAM. The master
-process reads the CSVs after all workers finish to reconstruct `obj_all`
-and `beta_all`.
+By default, progress is reported approximately 50 times per worker regardless
+of `Nsim` (auto-scaling). Override with `progress_every`:
 
 ```r
-result <- estimate_gfe(
-  Y, X, N=70, T=17, K=5, G=2,
-  Nsim     = 1000000,
-  seed     = 42,
-  chunk_dir = "output/chunks"
-)
-# Files created: output/chunks/chunk_0001.csv, chunk_0002.csv, ...
+estimate_gfe(..., progress_every = NULL)    # default: ~50 msgs/worker
+estimate_gfe(..., progress_every = 1L)     # every simulation
+estimate_gfe(..., progress_every = 500L)   # every 500 simulations
 ```
-
-When `chunk_dir = NULL` (default), all results are returned in memory —
-suitable for Nsim up to ~50 000.
 
 ---
 
 ## Extracting and Using Results
 
 ```r
-# Best-simulation results
-result$beta      # slope coefficients (K-vector or K x G matrix)
-result$delta     # group-time fixed effects (T x G)
-result$gi        # group membership matrix (N x G, binary)
-result$se        # clustered standard errors (same shape as beta)
-result$t_stat    # t-statistics (same shape as beta)
+# Coefficient estimates
+result$beta       # K-vector (homo) or K × G matrix (hetero)
+result$delta      # T × G: group-time fixed effects
+result$gi         # N × G binary: group memberships
+result$se         # clustered SE (same shape as beta)
+result$t_stat     # t-statistics (same shape as beta)
 
 # Simulation diagnostics
-result$obj_all   # objective value for each of the Nsim simulations (NA = failed)
-result$obj_best  # minimum objective (= best simulation)
-result$best_idx  # which simulation index had the lowest objective
-result$beta_all  # all betas: Nsim x K (homo) or Nsim x GK (hetero)
+result$obj_all    # length-Nsim vector of RSS values (NA = failed sim)
+result$obj_best   # minimum RSS across all simulations
+result$best_idx   # simulation index of the global best
+result$beta_all   # Nsim × K (homo) or Nsim × GK (hetero) matrix of all betas
 
-# Group assignments as a vector
-g_hat <- apply(result$gi, 1, which.max)   # N-vector: group label 1..G
+# Group label for each unit
+g_hat <- apply(result$gi, 1, which.max)   # N-vector: 1…G
 
 # Convenience methods
 coef(result)      # same as result$beta
-summary(result)   # prints brief summary then full print()
 ```
+
+### Compact table — `print()`
+
+```r
+print(result)     # Estimate | SE | t, per group
+```
+
+### Detailed table with p-values — `summary()`
+
+```r
+summary(result)   # Estimate | SE | t | p | significance stars
+```
+
+p-values use df = N×T − T − K (homogeneous) or N×T − T − G×K (heterogeneous),
+consistent with the clustered SE correction.
+
+### Objective distribution — `plot()`
+
+```r
+# Requires ggplot2
+p <- plot(result)                           # sorted RSS on log-x axis
+ggplot2::ggsave("objectives.png", p, dpi = 300, width = 7, height = 4)
+```
+
+A flat left tail means the global minimum was found reliably. A steep curve
+suggests increasing `Nsim`.
+
+---
+
+## Disk-Based Chunk Output (Very Large Nsim)
+
+For very large `Nsim` (> 50 000), set `chunk_dir` to write each worker's
+results to CSV rather than holding all betas in RAM:
+
+```r
+result <- estimate_gfe(
+  Y, X, N=70, T=17, K=5, G=2,
+  Nsim      = 1000000,
+  seed      = 42,
+  chunk_dir = "output/chunks"
+)
+# Files written: output/chunks/chunk_0001.csv, chunk_0002.csv, ...
+```
+
+---
+
+## BIC / AIC Model Selection
+
+`G` must be chosen by the user. The package provides `select_gfe_G()` for
+data-driven selection via BIC and AIC.
+
+**Key idea:** each G is a separate `estimate_gfe()` call — potentially run on
+different machines or at different times. Once all runs are saved, model
+selection takes less than a second.
+
+### Workflow
+
+```r
+# Step 1 — run once per candidate G (can be spread across jobs / sessions)
+for (g in 2:5) {
+  res <- estimate_gfe(Y, X, N=50, T=5, K=2, G=g, Nsim=500, seed=42)
+  saveRDS(res, sprintf("results/G%d.rds", g))
+}
+
+# Step 2 — model selection (fast)
+res_list <- lapply(2:5, function(g)
+              readRDS(sprintf("results/G%d.rds", g)))
+
+bic <- select_gfe_G(res_list)   # list may be in any order
+print(bic)
+```
+
+**Example output:**
+
+```
+GFE Model Selection (BIC / AIC)
+  Reference variance: sig = 0.035038  [from G = 3]
+  N = 50, T = 5, NT = 250
+
+    G  n_sims           OBJ  n_params         BIC         AIC
+  ----------------------------------------------------------
+    2     500       9.49560        12    0.047268    0.039664
+    3     500       8.16381        17    0.045811    0.035038 *BIC *AIC
+
+  Optimal G:  BIC -> 3,  AIC -> 3
+```
+
+```r
+# Plot BIC and AIC curves — requires ggplot2
+p <- plot(bic)
+ggplot2::ggsave("bic_selection.png", p, dpi = 300, width = 6, height = 4)
+
+# Inspect the winner directly
+summary(bic$results[[bic$G_bic]])
+```
+
+### BIC formula
+
+The formula follows Bonhomme & Manresa (2015):
+
+```
+sigma^2 = RSS_{Gmax} / (NT - p_{Gmax})
+
+BIC(G) = RSS_G / (NT) + sigma^2 * log(NT) * p_G / (NT)
+AIC(G) = RSS_G / (NT) + sigma^2           * p_G / (NT)
+```
+
+where `p_G = G*T + N*(within) + K*(hetero → G*K, homo → K)`.
+
+`sigma^2` is estimated from the largest G so it serves as a common reference
+across all candidate models.
+
+### Other approaches to choosing G
+
+- **Theory-guided:** domain knowledge (e.g. G=2 for convergence clubs in
+  growth empirics).
+- **Stability check:** compare group assignments and beta estimates across
+  different seeds. Stable solutions at different G provide supporting evidence.
 
 ---
 
 ## Standard Errors
 
-Clustered standard errors are computed using the large-N, large-T sandwich
-estimator from Bonhomme and Manresa (2015). The cluster is at the unit level
-(each unit's T residuals form one cluster). The degrees-of-freedom correction
-is:
+Clustered standard errors use the large-N, large-T sandwich estimator from
+Bonhomme and Manresa (2015). The cluster unit is each cross-sectional unit
+(its T residuals form one cluster). The finite-sample correction is:
 
 - **Homogeneous:** `N*T / (N*T - T - K)`
 - **Heterogeneous:** `N*T / (N*T - T - G*K)`
@@ -342,68 +443,54 @@ is:
 
 ## Replication of Bonhomme and Manresa (2015)
 
-The original application studies the Gini-GDP relationship using a panel of
-N=70 countries over T=17 time periods with K=5 covariates and G=2 groups.
-The dataset (`final1_6.dta`) is from the *Econometrica* replication archive.
+The empirical application in the paper studies the democracy–income
+relationship using a balanced panel of N=90 countries over T=6 five-year
+periods (1975–2000), with K=2 covariates (lagged democracy, lagged log
+income). The data come from Acemoglu, Johnson, Robinson & Yared (2008, AER)
+and are bundled in the package as `bm2015`.
 
 ```r
-library(haven)
-library(dplyr)
 library(pgfe)
+data(bm2015)
 
-# Load Stata dataset
-df <- haven::read_dta("data/final1_6.dta") |>
-  arrange(country_id, year)
+# Dimensions
+N  <- length(unique(bm2015$id))     # 90 countries
+Tv <- length(unique(bm2015$year))   # 6 periods (1975–2000)
 
-Y <- df$gdp
-X <- as.matrix(df[, c("lag_gdp", "lag_gini_disp", "lag_gini_disp_sq",
-                        "lag_pl_i", "lag_inv_to_gdp")])
+Y <- bm2015$dem
+X <- as.matrix(bm2015[, c("lag_dem", "lag_linc")])
 
-future::plan(future::multisession, workers = 8)
+future::plan(future::multisession, workers = 4)
 
-result <- estimate_gfe(
-  Y    = Y,
-  X    = X,
-  N    = 70,
-  T    = 17,
-  K    = 5,
-  G    = 2,
-  Nsim = 100,
+result_g4 <- estimate_gfe(
+  Y = Y, X = X,
+  N = N, T = Tv, K = 2,
+  G    = 4,    # paper's BIC-selected number of groups
+  Nsim = 500,
   seed = 42
 )
 
 future::plan(future::sequential)
 
-print(result)
+summary(result_g4)
+plot(result_g4)    # objective distribution — check for convergence
 ```
 
-Expected output (matches paper Table II):
+To replicate the paper's model-selection step, run `estimate_gfe()` for
+G = 2 to 6, save each result with `saveRDS()`, and pass the list to
+`select_gfe_G()`:
 
+```r
+for (g in 2:6) {
+  res <- estimate_gfe(Y=Y, X=X, N=N, T=Tv, K=2, G=g, Nsim=500, seed=42)
+  saveRDS(res, sprintf("results/G%d.rds", g))
+}
+
+res_list <- lapply(2:6, function(g) readRDS(sprintf("results/G%d.rds", g)))
+bic      <- select_gfe_G(res_list)
+print(bic)
+plot(bic)
 ```
-Grouped Fixed Effects Estimator
-  Groups: 2  |  N: 70  |  T: 17  |  Nsim: 100
-  Spec: homogeneous beta
-  Objective (best): 0.866xxx  [sim xx]
-
-Group 1  (53 units)
-  Variable        Estimate         SE          t
-  lag_gdp           0.3980       0.0xxx       x.xx
-  lag_gini_disp     0.2770       0.0xxx       x.xx
-  ...
-```
-
----
-
-## Choosing G
-
-The number of groups G must be specified by the user. Common approaches:
-
-1. **BIC-based selection:** Run `estimate_gfe()` for G = 1, 2, 3, ... and
-   select the G that minimises a BIC-like criterion.
-2. **Theory-guided:** Use domain knowledge to motivate a small G (e.g. G=2
-   for convergence clubs in growth empirics).
-3. **Stability check:** Confirm that group assignments and beta estimates
-   are stable across different seeds.
 
 ---
 
@@ -415,19 +502,23 @@ pgfe/
 ├── NAMESPACE
 ├── LICENSE / LICENSE.md
 ├── R/
-│   ├── estimate_gfe.R   # main estimator (estimate_gfe, run_single_sim)
-│   ├── utils.R          # internal helpers (build_gitot, assign_groups, ...)
-│   ├── methods.R        # S3 methods: print, summary, coef
+│   ├── estimate_gfe.R   # core estimator: estimate_gfe(), run_single_sim()
+│   ├── utils.R          # internal helpers: build_gitot, assign_groups,
+│   │                    #   compute_clustered_se, within_demean
+│   ├── methods.R        # S3 methods: print, summary, coef, plot (gfe_result)
+│   ├── select_gfe.R     # BIC/AIC model selection: select_gfe_G(),
+│   │                    #   print.gfe_bic(), plot.gfe_bic()
 │   ├── data.R           # documentation for gfe_sim dataset
-│   └── zzz.R            # globalVariables() declaration
+│   └── zzz.R            # globalVariables() declarations
 ├── data/
-│   └── gfe_sim.rda      # synthetic panel (N=50, T=5, K=2, G=2)
+│   └── gfe_sim.rda      # synthetic panel: N=50, T=5, K=2, G=2
 ├── data-raw/
 │   └── make_gfe_sim.R   # script that generated gfe_sim
-├── man/                 # auto-generated documentation
+├── man/                 # auto-generated documentation (roxygen2)
 ├── tests/testthat/
-│   ├── helper.R
-│   └── test-estimate_gfe.R
+│   ├── helper.R         # enforces future::sequential for all tests
+│   ├── test-estimate_gfe.R
+│   └── test-select_gfe.R
 └── vignettes/
     └── gfe-quickstart.Rmd
 ```
@@ -438,7 +529,7 @@ pgfe/
 
 If you use this package, please cite the original paper:
 
-```
+```bibtex
 @article{bonhomme2015,
   author  = {Bonhomme, St\'{e}phane and Manresa, Elena},
   title   = {Grouped Patterns of Heterogeneity in Panel Data},

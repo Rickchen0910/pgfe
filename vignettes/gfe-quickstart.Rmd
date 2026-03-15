@@ -174,16 +174,62 @@ result_big <- estimate_gfe(
 
 ## Replication of Bonhomme and Manresa (2015)
 
-The original application uses the Gini–GDP dataset from the paper's replication
-archive (`final1_6.dta`). Because this file is proprietary, it is not included
-in the package. To replicate the paper's results:
+The package bundles the `bm2015` dataset: the balanced democracy–income panel
+from Acemoglu, Johnson, Robinson & Yared (2008, *AER*) used in the paper's
+Section 5 application. It contains N = 90 countries over T = 6 five-year
+periods (1975–2000) with K = 2 covariates.
 
-1. Obtain `final1_6.dta` from the *Econometrica* replication archive.
-2. Load it with `haven::read_dta()`.
-3. Set `N = 70, T = 17, K = 5, G = 2, Nsim = 100`.
-4. Call `estimate_gfe()` with the appropriate Y and X columns.
+```{r bm2015-setup, eval=FALSE}
+data(bm2015)
 
-See the companion repository for the full replication script (`main_analysis.R`).
+# Dimensions
+N  <- length(unique(bm2015$id))     # 90 countries
+Tv <- length(unique(bm2015$year))   # 6 periods: 1975, 1980, ..., 2000
+
+Y <- bm2015$dem                              # democracy index [0, 1]
+X <- as.matrix(bm2015[, c("lag_dem", "lag_linc")])  # lagged dem, lagged log income
+```
+
+### Estimation at G = 4
+
+The paper's BIC typically selects G = 4 as the number of groups.
+
+```{r bm2015-estim, eval=FALSE}
+future::plan(future::multisession, workers = 4)
+
+result_g4 <- estimate_gfe(
+  Y = Y, X = X,
+  N = N, T = Tv, K = 2,
+  G    = 4,
+  Nsim = 500,
+  seed = 42
+)
+
+future::plan(future::sequential)
+
+summary(result_g4)    # coefficient table with p-values
+plot(result_g4)       # objective distribution — check for convergence
+```
+
+### Model selection via BIC
+
+Run `estimate_gfe()` for each candidate G, save the results, then pass them
+to `select_gfe_G()`:
+
+```{r bm2015-bic, eval=FALSE}
+# Step 1 — can be spread across separate jobs / sessions
+dir.create("results", showWarnings = FALSE)
+for (g in 2:6) {
+  res <- estimate_gfe(Y=Y, X=X, N=N, T=Tv, K=2, G=g, Nsim=500, seed=42)
+  saveRDS(res, sprintf("results/G%d.rds", g))
+}
+
+# Step 2 — model selection (seconds)
+res_list <- lapply(2:6, function(g) readRDS(sprintf("results/G%d.rds", g)))
+bic      <- select_gfe_G(res_list)
+print(bic)
+plot(bic)
+```
 
 ## References
 

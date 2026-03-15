@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Rscript -e 'devtools::test\\(\\)')",
+      "Bash(grep -n \"@export\" /Users/apple/Desktop/Essex/pgfe/R/*.R)",
+      "Bash(Rscript -e 'source\\(\"\"data-raw/make_bm2015.R\"\"\\)')",
+      "Bash(Rscript -e 'devtools::document\\(\\)')"
+    ]
+  }
+}

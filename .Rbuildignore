@@ -1,3 +1,5 @@
 ^LICENSE\.md$
 ^data-raw$
 ^\.Rbuildignore$
+^CLAUDE\.md$
+^\.claude$
