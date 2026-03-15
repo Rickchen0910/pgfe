@@ -15,6 +15,7 @@
 Invisibly returns \code{x}.
 }
 \description{
-Displays a formatted table of slope coefficients, standard errors, and
-t-statistics for each group, along with summary information.
+Displays a compact table of slope coefficients, standard errors, and
+t-statistics. For p-values and significance stars use
+\code{\link{summary.gfe_result}}.
 }

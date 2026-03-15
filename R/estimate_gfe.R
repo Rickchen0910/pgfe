@@ -128,6 +128,14 @@ run_single_sim <- function(Y, X, N, T, K, G,
 #'   coefficients (K x G matrix). Default FALSE (shared K-vector).
 #' @param within    Logical. When TRUE, demean Y and X by unit means before
 #'   running GFE (removes individual fixed effects). Default FALSE.
+#' @param progress_every Integer or \code{NULL} (default). Number of simulations
+#'   between consecutive progress reports inside each worker. \code{NULL}
+#'   auto-scales to target approximately 50 messages per worker:
+#'   \code{max(1L, ceiling(batch_size / 50L))}, where
+#'   \code{batch_size = ceiling(Nsim / n_workers)}.  This means small runs
+#'   (batch_size <= 50) report every simulation, while large runs report much
+#'   less often, reducing IPC overhead. Override with e.g. \code{1L} for
+#'   per-simulation reporting or \code{Inf} to suppress worker messages.
 #' @param .progressor A \code{\link[progressr]{progressor}} object for real-time
 #'   progress reporting, or NULL (default). Create one with
 #'   \code{progressr::progressor(steps = Nsim)} inside a
@@ -164,7 +172,7 @@ run_single_sim <- function(Y, X, N, T, K, G,
 #' @export
 estimate_gfe <- function(Y, X, N, T, K, G, Nsim, seed = 42, chunk_dir = NULL,
                          heterogeneous = FALSE, within = FALSE,
-                         .progressor = NULL) {
+                         progress_every = NULL, .progressor = NULL) {
 
   set.seed(seed)
 
@@ -192,6 +200,11 @@ estimate_gfe <- function(Y, X, N, T, K, G, Nsim, seed = 42, chunk_dir = NULL,
   n_workers   <- future::nbrOfWorkers()
   batch_size  <- ceiling(Nsim / n_workers)
   batch_seeds <- sample.int(.Machine$integer.max, n_workers)
+  pe <- if (is.null(progress_every)) {
+    max(1L, as.integer(ceiling(batch_size / 50L)))
+  } else {
+    max(1L, as.integer(progress_every))
+  }
 
   batch_results <- furrr::future_map(
     seq_len(n_workers),
@@ -225,9 +238,10 @@ estimate_gfe <- function(Y, X, N, T, K, G, Nsim, seed = 42, chunk_dir = NULL,
           betas[j, ] <- NA_real_
         }
 
-        if (!is.null(.p)) {
+        if (!is.null(.p) && (j %% pe == 0L || j == n_batch)) {
           obj_str <- if (!is.null(res)) sprintf("%.4f", res$obj) else "FAIL"
-          .p(message = sprintf("W%02d %3d/%3d  obj=%s", w, j, n_batch, obj_str))
+          .p(amount  = if (j %% pe != 0L) j %% pe else pe,
+             message = sprintf("W%02d %6d/%d  obj=%s", w, j, n_batch, obj_str))
         }
       }
 
@@ -269,8 +283,8 @@ estimate_gfe <- function(Y, X, N, T, K, G, Nsim, seed = 42, chunk_dir = NULL,
     chunk_files <- sort(list.files(chunk_dir,
                                    pattern    = "^chunk_.*\\.csv$",
                                    full.names = TRUE))
-    all_chunks  <- purrr::map_dfr(chunk_files,
-                                  readr::read_csv, show_col_types = FALSE)
+    all_chunks  <- do.call(rbind, lapply(chunk_files,
+                                        readr::read_csv, show_col_types = FALSE))
     all_chunks  <- all_chunks[order(all_chunks$global_sim), ]
     obj_all     <- all_chunks$obj
     beta_all    <- as.matrix(

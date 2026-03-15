@@ -15,5 +15,9 @@
 Invisibly returns \code{object}.
 }
 \description{
-Prints a brief summary of the GFE estimation results.
+Prints a detailed coefficient table with clustered standard errors,
+t-statistics, two-sided p-values, and significance stars, plus simulation
+diagnostics. p-values use df = N*T - T - K (homogeneous) or
+N*T - T - G*K (heterogeneous), consistent with the finite-sample SE
+correction applied in \code{estimate_gfe}.
 }

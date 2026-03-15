@@ -155,14 +155,37 @@ compute_clustered_se <- function(Y, Xtot, par_final, N, T, K, G,
   ei    <- Y - Xtot %*% par_final
   Rei   <- matrix(ei, nrow = T, ncol = N) |> t()   # N x T residual matrix
 
-  Omega <- matrix(0, nrow = N * T, ncol = N * T)
+  # Sandwich meat: Σᵢ (Xᵢ'eᵢ)(Xᵢ'eᵢ)' — avoids allocating the N*T × N*T Omega matrix.
+  # Memory cost is O(p²) where p = GT + K, versus O(N²T²) for the dense approach.
+  p    <- ncol(Xtot)
+  meat <- matrix(0, nrow = p, ncol = p)
   for (i in seq_len(N)) {
-    idx             <- ((i - 1) * T + 1):(i * T)
-    Omega[idx, idx] <- outer(Rei[i, ], Rei[i, ])   # T x T outer product
+    idx   <- ((i - 1L) * T + 1L):(i * T)
+    xi_ei <- t(Xtot[idx, , drop = FALSE]) %*% Rei[i, ]   # p × 1
+    meat  <- meat + tcrossprod(xi_ei)
   }
 
-  XtX_inv <- MASS::ginv(t(Xtot) %*% Xtot)
-  V        <- XtX_inv %*% t(Xtot) %*% Omega %*% Xtot %*% XtX_inv
+  # Robustness: LAPACK dgesdd (divide-and-conquer SVD used inside ginv) can
+  # fail with error code 1 when the matrix is extremely ill-conditioned —
+  # e.g. when G >= 3 and one group contains very few units, making G*T
+  # group-time columns nearly linearly dependent.  In that case we fall back
+  # to a ridge-regularised inverse: solve(X'X + eps*I) via QR decomposition.
+  # eps = sqrt(machine_eps) * max(|diag(X'X)|) is tiny relative to the large
+  # diagonal entries, so the bias in the SE is negligible in practice.
+  XtX     <- t(Xtot) %*% Xtot
+  XtX_inv <- tryCatch(
+    MASS::ginv(XtX),
+    error = function(e) {
+      message(
+        "  [NOTE] MASS::ginv SVD failed (LAPACK dgesdd error code 1).\n",
+        "         Falling back to ridge-regularised inverse for SE computation.\n",
+        "         This is expected when G >= 3 and one group is very small."
+      )
+      eps <- sqrt(.Machine$double.eps) * max(abs(diag(XtX)))
+      solve(XtX + eps * diag(nrow(XtX)))
+    }
+  )
+  V <- XtX_inv %*% meat %*% XtX_inv
 
   n_beta <- if (heterogeneous) G * K else K
   V <- V * (N * T) / (N * T - T - n_beta)

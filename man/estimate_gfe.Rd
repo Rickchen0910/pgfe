@@ -16,6 +16,7 @@ estimate_gfe(
   chunk_dir = NULL,
   heterogeneous = FALSE,
   within = FALSE,
+  progress_every = NULL,
   .progressor = NULL
 )
 }
@@ -46,6 +47,15 @@ coefficients (K x G matrix). Default FALSE (shared K-vector).}
 
 \item{within}{Logical. When TRUE, demean Y and X by unit means before
 running GFE (removes individual fixed effects). Default FALSE.}
+
+\item{progress_every}{Integer or \code{NULL} (default). Number of simulations
+between consecutive progress reports inside each worker. \code{NULL}
+auto-scales to target approximately 50 messages per worker:
+\code{max(1L, ceiling(batch_size / 50L))}, where
+\code{batch_size = ceiling(Nsim / n_workers)}.  This means small runs
+(batch_size <= 50) report every simulation, while large runs report much
+less often, reducing IPC overhead. Override with e.g. \code{1L} for
+per-simulation reporting or \code{Inf} to suppress worker messages.}
 
 \item{.progressor}{A \code{\link[progressr]{progressor}} object for real-time
 progress reporting, or NULL (default). Create one with
