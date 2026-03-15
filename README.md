@@ -444,52 +444,93 @@ Bonhomme and Manresa (2015). The cluster unit is each cross-sectional unit
 ## Replication of Bonhomme and Manresa (2015)
 
 The empirical application in the paper studies the democracy–income
-relationship using a balanced panel of N=90 countries over T=6 five-year
-periods (1975–2000), with K=2 covariates (lagged democracy, lagged log
+relationship using a balanced panel of N=90 countries over T=7 five-year
+periods (1970–2000), with K=2 covariates (lagged democracy, lagged log
 income). The data come from Acemoglu, Johnson, Robinson & Yared (2008, AER)
 and are bundled in the package as `bm2015`.
 
+### Data
+
 ```r
 library(pgfe)
-data(bm2015)
+library(future)
+library(progressr)
 
-# Dimensions
+data(bm2015)
 N  <- length(unique(bm2015$id))     # 90 countries
-Tv <- length(unique(bm2015$year))   # 6 periods (1975–2000)
+Tv <- length(unique(bm2015$year))   # 7 periods (1970–2000)
+cat(sprintf("Panel: N=%d, T=%d, NT=%d\n", N, Tv, nrow(bm2015)))
 
 Y <- bm2015$dem
 X <- as.matrix(bm2015[, c("lag_dem", "lag_linc")])
+```
 
-future::plan(future::multisession, workers = 4)
+### Appendix Table S.XI — G = 4, Nsim = 100 000
 
-result_g4 <- estimate_gfe(
-  Y = Y, X = X,
-  N = N, T = Tv, K = 2,
-  G    = 4,    # paper's BIC-selected number of groups
-  Nsim = 500,
-  seed = 42
-)
+To reproduce the coefficient estimates in **Appendix Table S.XI** of Bonhomme
+and Manresa (2015), use G = 4 with at least 100 000 random starts. The
+`progressr` handler gives real-time per-worker feedback during the long run:
+
+```r
+Nsim <- 100000
+
+options(progressr.enable = TRUE)
+progressr::handlers(progressr::handler_progress(
+  format = "[:bar] :percent  W:message",
+  clear  = FALSE,
+  width  = 60
+))
+
+future::plan(future::multisession, workers = 5)
+
+progressr::with_progress({
+  p <- progressr::progressor(steps = Nsim)   # must match Nsim exactly
+
+  result_g4 <- estimate_gfe(
+    Y    = Y,
+    X    = X,
+    N    = N,
+    T    = Tv,
+    K    = 2,
+    G    = 4,
+    Nsim = Nsim,
+    seed = 42,
+    .progressor = p
+  )
+})
 
 future::plan(future::sequential)
 
 summary(result_g4)
-plot(result_g4)    # objective distribution — check for convergence
+plot(result_g4)    # objective distribution — flat left tail = good convergence
+saveRDS(result_g4, "results/G4.rds")
 ```
 
-To replicate the paper's model-selection step, run `estimate_gfe()` for
-G = 2 to 6, save each result with `saveRDS()`, and pass the list to
-`select_gfe_G()`:
+### Model selection — BIC over G = 2 … 6
+
+Run `estimate_gfe()` once per candidate G (each can be a separate job or
+session), save the result, then call `select_gfe_G()`:
 
 ```r
 for (g in 2:6) {
-  res <- estimate_gfe(Y=Y, X=X, N=N, T=Tv, K=2, G=g, Nsim=500, seed=42)
+  future::plan(future::multisession, workers = 5)
+  progressr::with_progress({
+    p   <- progressr::progressor(steps = Nsim)
+    res <- estimate_gfe(Y=Y, X=X, N=N, T=Tv, K=2, G=g, Nsim=Nsim,
+                        seed=42, .progressor=p)
+  })
+  future::plan(future::sequential)
   saveRDS(res, sprintf("results/G%d.rds", g))
 }
 
+# Model selection (instantaneous once all RDS files exist)
 res_list <- lapply(2:6, function(g) readRDS(sprintf("results/G%d.rds", g)))
 bic      <- select_gfe_G(res_list)
 print(bic)
 plot(bic)
+
+# Inspect the BIC-optimal result
+summary(bic$results[[bic$G_bic]])
 ```
 
 ---
@@ -508,12 +549,14 @@ pgfe/
 │   ├── methods.R        # S3 methods: print, summary, coef, plot (gfe_result)
 │   ├── select_gfe.R     # BIC/AIC model selection: select_gfe_G(),
 │   │                    #   print.gfe_bic(), plot.gfe_bic()
-│   ├── data.R           # documentation for gfe_sim dataset
+│   ├── data.R           # documentation for gfe_sim and bm2015 datasets
 │   └── zzz.R            # globalVariables() declarations
 ├── data/
-│   └── gfe_sim.rda      # synthetic panel: N=50, T=5, K=2, G=2
+│   ├── gfe_sim.rda      # synthetic panel: N=50, T=5, K=2, G=2
+│   └── bm2015.rda       # BM2015 replication data: N=90, T=7, K=2
 ├── data-raw/
-│   └── make_gfe_sim.R   # script that generated gfe_sim
+│   ├── make_gfe_sim.R   # script that generated gfe_sim
+│   └── make_bm2015.R    # script that generated bm2015
 ├── man/                 # auto-generated documentation (roxygen2)
 ├── tests/testthat/
 │   ├── helper.R         # enforces future::sequential for all tests
